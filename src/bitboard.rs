@@ -1,10 +1,41 @@
 use crate::Square;
 
-struct BitBoard(u64);
+/// A set of squares with one bit per square index.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BitBoard(u64);
 
-impl BitBoard {}
+impl BitBoard {
+    pub const fn empty() -> Self {
+        Self(0)
+    }
+
+    pub const fn full() -> Self {
+        Self(u64::MAX)
+    }
+
+    pub const fn single(square: Square) -> Self {
+        Self(1u64 << square.index())
+    }
+
+    pub const fn contains(self, square: Square) -> bool {
+        self.0 & Self::single(square).0 != 0
+    }
+
+    pub const fn count(self) -> u32 {
+        self.0.count_ones()
+    }
+
+    pub fn add(&mut self, square: Square) {
+        self.0 |= Self::single(square).0;
+    }
+
+    pub fn remove(&mut self, square: Square) {
+        self.0 &= !Self::single(square).0;
+    }
+}
 
 /// Files and ranks are zero-based. Squares run from a1 (0) to h8 (63).
+/// Square represnts one bit
 impl Square {
     pub const fn from_file_rank(file: u8, rank: u8) -> Option<Self> {
         if file >= 8 || rank >= 8 {
@@ -40,7 +71,46 @@ impl Square {
 
 #[cfg(test)]
 mod tests {
-    use super::Square;
+    use super::{BitBoard, Square};
+
+    #[test]
+    fn square_set_constructors() {
+        assert_eq!(BitBoard::empty().count(), 0);
+        assert_eq!(BitBoard::full().count(), 64);
+        for index in 0..64 {
+            let square = Square::from_index(index).unwrap();
+            assert!(!BitBoard::empty().contains(square));
+            assert!(BitBoard::full().contains(square));
+            let single = BitBoard::single(square);
+            assert_eq!(single.count(), 1);
+            assert!(single.contains(square));
+        }
+    }
+
+    #[test]
+    fn repeated_updates_preserve_other_squares() {
+        let mut board = BitBoard::empty();
+        for index in 0..64 {
+            let square = Square::from_index(index).unwrap();
+            board.add(square);
+            assert!(board.contains(square));
+            assert_eq!(board.count(), u32::from(index) + 1);
+            let before = board;
+            board.add(square);
+            assert_eq!(board, before);
+        }
+        assert_eq!(board, BitBoard::full());
+        for index in 0..64 {
+            let square = Square::from_index(index).unwrap();
+            board.remove(square);
+            assert!(!board.contains(square));
+            assert_eq!(board.count(), 63 - u32::from(index));
+            let before = board;
+            board.remove(square);
+            assert_eq!(board, before);
+        }
+        assert_eq!(board, BitBoard::empty());
+    }
 
     #[test]
     fn all_coordinates_round_trip() {
